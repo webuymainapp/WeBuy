@@ -1,4 +1,4 @@
-const CACHE = 'webuy-v2';
+const CACHE = 'webuy-v3';
 const SHELL = [
   '/',
   '/index.html',
@@ -64,36 +64,40 @@ self.addEventListener('fetch', (event) => {
       (async () => {
         const cache = await openCache();
         const cached = await cache.match('/index.html');
-        const network = fetch(event.request)
+        const network = fetch(event.request, { cache: 'no-store' })
           .then((res) => {
             if (res.ok) cache.put('/index.html', res.clone());
             return res;
           })
           .catch(() => null);
 
-        if (cached) {
-          event.waitUntil(network);
-          return cached;
+        if (!cached) {
+          const fresh = await network;
+          return fresh || new Response('Offline', { status: 503 });
         }
-        const fresh = await network;
+
+        const fresh = await Promise.race([
+          network,
+          new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+        ]);
         if (fresh) return fresh;
-        return new Response('Offline', { status: 503 });
+        event.waitUntil(network);
+        return cached;
       })(),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then(
-      (hit) =>
-        hit ||
-        fetch(event.request).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            openCache().then((cache) => cache.put(event.request, copy));
-          }
-          return res;
-        }),
+    openCache().then((cache) =>
+      cache.match(event.request).then(
+        (hit) =>
+          hit ||
+          fetch(event.request).then((res) => {
+            if (res.ok) cache.put(event.request, res.clone());
+            return res;
+          }),
+      ),
     ),
   );
 });

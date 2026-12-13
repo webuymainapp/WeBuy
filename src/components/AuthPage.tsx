@@ -29,7 +29,8 @@ const DEPARTMENTS = [
 function authErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.status === 429) return 'Too many attempts. Please wait a moment and try again.';
-    if (err.status === 0 || err.status >= 500) return fallback;
+    if (err.status === 0) return 'Could not reach the server. Check your connection and reopen the app.';
+    if (err.status >= 500) return 'The server is temporarily unavailable. Please try again.';
     return err.message;
   }
   return fallback;

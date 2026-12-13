@@ -11,6 +11,7 @@ import type {
 } from '../types';
 
 const TOKEN_KEY = 'webuy_token';
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export function getToken(): string | null {
   try {
@@ -45,11 +46,19 @@ async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`, { ...opts, headers });
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...opts,
+      headers,
+      signal: controller.signal,
+    });
   } catch {
     throw new ApiError(0, 'Network error — could not reach the backend');
+  } finally {
+    clearTimeout(timeout);
   }
 
   const text = await res.text();

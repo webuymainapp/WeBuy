@@ -369,9 +369,17 @@ export default function App() {
           (err.status === 401 || err.status === 404)
         ) {
           setToken(null);
-          setAuthenticated(false);
-          setProfile(null);
+        } else {
+          setVerifyMsg(
+            err instanceof ApiError && err.status === 0
+              ? 'Could not reach the server. Check your connection and reopen the app.'
+              : 'Could not restore your session. Please sign in again.',
+          );
+          setShowAuth(true);
+          setAuthMode('signin');
         }
+        setAuthenticated(false);
+        setProfile(null);
         setBooting(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
