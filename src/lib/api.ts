@@ -1,6 +1,6 @@
 // Central API client. Every data read/write in the app goes through here —
 // the backend owns all logic, the frontend never touches a database.
-import { API_BASE_URL } from '../config';
+import { API_BASE_URL, API_DIRECT_BASE_URL } from '../config';
 import type {
   AppSettings,
   NotificationItem,
@@ -38,6 +38,32 @@ export class ApiError extends Error {
   }
 }
 
+function apiBases(): string[] {
+  const bases = Array.from(
+    new Set([API_BASE_URL, API_DIRECT_BASE_URL].filter(Boolean)),
+  );
+  return bases.length ? bases : [''];
+}
+
+async function fetchFromBase(
+  base: string,
+  path: string,
+  opts: RequestInit,
+  headers: Record<string, string>,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(`${base}${path}`, {
+      ...opts,
+      headers,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -46,19 +72,20 @@ async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE_URL}${path}`, {
-      ...opts,
-      headers,
-      signal: controller.signal,
-    });
-  } catch {
+  const bases = apiBases();
+  let res: Response | null = null;
+  for (let i = 0; i < bases.length; i += 1) {
+    try {
+      res = await fetchFromBase(bases[i], path, opts, headers);
+      break;
+    } catch {
+      if (i === bases.length - 1) {
+        throw new ApiError(0, 'Network error — could not reach the backend');
+      }
+    }
+  }
+  if (!res) {
     throw new ApiError(0, 'Network error — could not reach the backend');
-  } finally {
-    clearTimeout(timeout);
   }
 
   const text = await res.text();
