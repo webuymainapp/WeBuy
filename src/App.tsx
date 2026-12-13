@@ -314,9 +314,10 @@ export default function App() {
           setIslandNotification(unseen);
         }
         // Prod mail delivery is drainer-triggered (the Vercel fn); give queued
-        // alerts — e.g. money-request reminders — a gentle push every ~5 min so
-        // they aren't stuck in the outbox. Locally the mail worker auto-drains.
-        if (Date.now() - lastMailDrainRef.current >= 5 * 60_000) {
+        // alerts — e.g. money-request reminders — a gentle push every ~30 min
+        // so they aren't stuck in the outbox without burning the free tier.
+        // Locally the mail worker auto-drains.
+        if (Date.now() - lastMailDrainRef.current >= 30 * 60_000) {
           lastMailDrainRef.current = Date.now();
           void sendVerificationEmail().catch(() => undefined);
         }
